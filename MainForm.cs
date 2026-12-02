@@ -66,34 +66,54 @@ namespace MPPG
             exportPDFToolStripMenuItem.Enabled = false;
             Cursor = Cursors.WaitCursor;
             txtDCMFile.Text = Path.GetFileName(filePath);
-            var dcmFile = DICOMObject.Read(filePath);
-            var dcmSel = dcmFile.GetSelector();
-            if (dcmSel.Modality.Data == "RTDOSE")
+            dcm = null;
+
+            try
             {
-                var pixelStream = dcmFile.GetPixelStream();
-                dcm = DcmReader.Read(dcmSel, pixelStream, filePath);
-                if (dcm != null)
+                if (!File.Exists(filePath))
                 {
-                    var offset = dcm.Value.Offset.Value;
-                    txtDCMOffset.Text = string.Format("x: {0:F3}, y: {1:F3}, z: {2:F3}", offset.X, offset.Y, offset.Z);
-                    txtDCMStatus.Text = "Ready";
+                    txtDCMStatus.Text = "File not found";
+                    txtDCMOffset.Text = "";
+                    return;
+                }
+
+                var dcmFile = DICOMObject.Read(filePath);
+                var dcmSel = dcmFile.GetSelector();
+
+                if (dcmSel.Modality?.Data == "RTDOSE")
+                {
+                    var pixelStream = dcmFile.GetPixelStream();
+                    dcm = DcmReader.Read(dcmSel, pixelStream, filePath);
+
+                    if (dcm != null)
+                    {
+                        var offset = dcm.Value.Offset.Value;
+                        txtDCMOffset.Text = string.Format("x: {0:F3}, y: {1:F3}, z: {2:F3}", offset.X, offset.Y, offset.Z);
+                        txtDCMStatus.Text = "Ready";
+                    }
+                    else
+                    {
+                        txtDCMStatus.Text = "Failed to load DICOM file";
+                        txtDCMOffset.Text = "";
+                    }
                 }
                 else
                 {
-                    txtDCMStatus.Text = "Failed to load DICOM file";
+                    txtDCMStatus.Text = "Not a DICOM-RT DOSE file";
                     txtDCMOffset.Text = "";
-                    dcm = null;
                 }
             }
-            else
+            catch (Exception)
             {
-                txtDCMStatus.Text = "Not a DICOM-RT DOSE file";
+                txtDCMStatus.Text = "Failed to load DICOM file";
                 txtDCMOffset.Text = "";
                 dcm = null;
             }
-
-            Cursor = Cursors.Default;
-            runToolStripMenuItem.Enabled = dcm != null && asc != null;
+            finally
+            {
+                Cursor = Cursors.Default;
+                runToolStripMenuItem.Enabled = dcm != null && asc != null;
+            }
         }
 
         private void OnOpenMeasuredFile(object sender, EventArgs e)
