@@ -3,10 +3,7 @@ using EvilDICOM.Core.Extensions;
 using ScottPlot;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.Rendering;
-using Accessibility;
-using System.Diagnostics;
-using Microsoft.VisualBasic.Logging;
-using Microsoft.Extensions.Logging;
+using static MPPG.ArrayUtils;
 
 namespace MPPG
 {
@@ -87,6 +84,7 @@ namespace MPPG
 
                     if (dcm != null)
                     {
+                        CheckSpacing(dcm.Value);
                         var offset = dcm.Value.Offset.Value;
                         txtDCMOffset.Text = string.Format("x: {0:F3}, y: {1:F3}, z: {2:F3}", offset.X, offset.Y, offset.Z);
                         txtDCMStatus.Text = "Ready";
@@ -113,6 +111,53 @@ namespace MPPG
             {
                 Cursor = Cursors.Default;
                 runToolStripMenuItem.Enabled = dcm != null && asc != null;
+            }
+        }
+
+        /*
+         * Check for non-uniform dose grid axes. Some TPS(e.g. ViewRay) exports DICOM - RT dose files
+         * that have rounding errors in the (X, Y, Z) positions, resulting in a non-uniform dose grid.
+         * The following code checks for this condition, determines how large it is and resamples to a uniform spacing.
+         */
+        private static void CheckSpacing(DcmReader.CalculatedData calcData)
+        {
+            var spacingTolerance = 0.00001;
+
+            // X
+            var space = FindSpacing(calcData.X);
+            if (space > spacingTolerance)
+            {
+                // Apply new linearly spaced values for positions
+                if (space > 0.001) // Warn user if maximum spacing is larger than 1 / 100 mm
+                {
+                    MessageBox.Show(string.Format("WARNING: The calculated x-axis values are not uniformly spaced. The maximum discrepancy is {0} cm.", space),
+                                    "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                FillLinearlySpaced(calcData.X);
+            }
+
+            // Y
+            space = FindSpacing(calcData.Y);
+            if (space > spacingTolerance)
+            {
+                if (space > 0.001) // Warn user if maximum spacing is larger than 1 / 100 mm
+                {
+                    MessageBox.Show(string.Format("WARNING: The calculated y-axis values are not uniformly spaced. The maximum discrepancy is {0} cm.", space),
+                                    "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                FillLinearlySpaced(calcData.Y);
+            }
+
+            // Z
+            space = FindSpacing(calcData.Z);
+            if (space > spacingTolerance)
+            {
+                if (space > 0.001) // Warn user if maximum spacing is larger than 1 / 100 mm
+                {
+                    MessageBox.Show(string.Format("WARNING: The calculated z-axis values are not uniformly spaced. The maximum discrepancy is {0} cm.", space),
+                                    "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                FillLinearlySpaced(calcData.Z);
             }
         }
 
@@ -379,87 +424,8 @@ namespace MPPG
             auPlot.Refresh();
         }
 
-        private static float FindSpacing(float[] data)
-        {
-            var maxSpace = 0.0f;
-            var minSpace = 1000.0f;
-            for (int n = 1; n < data.Length; n++)
-            {
-                var f = data[n] - data[n - 1];
-                if (maxSpace < f) maxSpace = f;
-                if (minSpace > f) minSpace = f;
-            }
-            return maxSpace - minSpace;
-        }
-
-        private static void FillLinearlySpaced(float[] arr)
-        {
-            // Note: increment can be negative if array is in reverse order
-            var inc = (arr[^1] - arr[0]) / (arr.Length - 1);
-            var first = arr[0];
-            for (int i = 0; i < arr.Length; i++)
-                arr[i] = first + i * inc;
-        }
-
-        private static void FillArray(float[] list, float val)
-        {
-            for (int i = 0; i < list.Length; i++)
-                list[i] = val;
-        }
-
-        private static float FindArrayMode(float[] arr)
-        {
-            var mode = arr.GroupBy(i => i)
-            .OrderByDescending(g => g.Count())
-            .Select(g => g.Key)
-            .FirstOrDefault();
-
-            return mode;
-        }
-
-        private static int FindNearestIndex(float[] arr, float val)
-        {
-            if (arr[0] < arr[^1])
-            {
-                // Ascending array
-                if (val <= arr[0])
-                    return 0;
-
-                if (val >= arr[^1])
-                    return arr.Length - 1;
-
-                for (int i = 0; i < arr.Length - 1; i++)
-                    if (val >= arr[i] && val < arr[i + 1])
-                    {
-                        if (val - arr[i] < arr[i + 1] - val)
-                            return i;
-                        else
-                            return i + 1;
-                    }
-            }
-            else
-            {
-                // Descending array
-                if (val >= arr[0])
-                    return 0;
-
-                if (val <= arr[^1])
-                    return arr.Length - 1;
-
-                for (int i = 0; i < arr.Length - 1; i++)
-                    if (val <= arr[i] && val > arr[i + 1])
-                    {
-                        if (arr[i] - val < val - arr[i + 1])
-                            return i;
-                        else
-                            return i + 1;
-                    }
-            }
-
-            return -1;
-        }
-
-        /* Evaluate the calculated dose grid to determine if the measure profile fits inside
+        /* 
+         * Evaluate the calculated dose grid to determine if the measure profile fits inside
          * Check if calculated dose grid is larger than measured for all boundaries
          */
         private void CheckData(AscReader.SingleMeasurement measurement, int measurementNumber)
@@ -467,7 +433,6 @@ namespace MPPG
             var measData = measurement.BeamData;
             var calData = dcm.Value;
 
-            // WARNING: Sometimes values are arranged in reverse order (from positive to negative) and this code won't work!
             var minx = measData.X[0] < calData.X[0];
             var miny = measData.Z[0] < calData.Y[0];
             var minz = measData.Y[0] < calData.Z[0];
@@ -582,89 +547,13 @@ namespace MPPG
             var measData = measurement.BeamData;
             var calcData = dcm.Value;
 
-            // Some scanning system export profiles that have meandering position values along axes that are
-            // supposed to be fixed. This block of code pre-emptively addresses the problem by:
-            // (1) Identifies if the scan is moving along this axis. If the start and end location differ by more than 1 mm
-            // it is "moving". If they differ by less that 1 mm, then this axis is assumed to be stationary.
-            // (2) If the axis is stationary, all of the values in the vector are set to the mode of that vector.
-
+            // Find the moving axis
+            // TODO: Diagonal type 'D' is not handled here!!! We still take X!
             var idm = measData.X;
-            switch (measurement.AxisType)
-            {
-                case 'X':
-                    FillArray(measData.Y, FindArrayMode(measData.Y));
-                    FillArray(measData.Z, FindArrayMode(measData.Z));
-                    break;
-                case 'Y':
-                    idm = measData.Y;
-                    FillArray(measData.X, FindArrayMode(measData.X));
-                    FillArray(measData.Z, FindArrayMode(measData.Z));
-                    break;
-                case 'Z':
-                    idm = measData.Z;
-                    FillArray(measData.X, FindArrayMode(measData.X));
-                    FillArray(measData.Y, FindArrayMode(measData.Y));
-                    break;
-            }
-
-            // Check if any points of the measured data are at same location. Get rid of any measured
-            // points that are at repeat locations, this will crash interpolation
-            // TODO: Move this code to AscReader
-            for (int i = 1; i < idm.Length; i++)
-            {
-                if (idm[i] - idm[i - 1] == 0)
-                {
-                    Debug.WriteLine("*** Duplicate found ***");
-                    // TODO: Remove duplicated measurement
-                    /*not_rep_pts = [true; (idm(1:end - 1) - idm(2:end)) ~= 0]; % not repeated points
-                    idm = idm(not_rep_pts); // remove repeats in the sample positions
-                    md = md(not_rep_pts);   // remove repeats in measured data*/
-                }
-            }
-
-            // Check for non-uniform dose grid axes. Some TPS(e.g. ViewRay) exports DICOM - RT dose files
-            // that have rounding errors in the (X, Y, Z) positions, resulting in a non-uniform dose grid.
-            // The following code checks for this condition, determines how large it is and resamples to a uniform spacing.
-            // TODO: Move this code to DcmReader and do it only once after file is read
-
-            var spacingTolerance = 0.00001;
-
-            // X
-            var space = FindSpacing(calcData.X);
-            if (space > spacingTolerance)
-            {
-                // Apply new linearly spaced values for positions
-                if (space > 0.001) // Warn user if maximum spacing is larger than 1 / 100 mm
-                {
-                    MessageBox.Show(string.Format("WARNING: The calculated x-axis values are not uniformly spaced. The maximum discrepancy is {0} cm.", space),
-                                    "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-                FillLinearlySpaced(calcData.X);
-            }
-
-            // Y
-            space = FindSpacing(calcData.Y);
-            if (space > spacingTolerance)
-            {
-                if (space > 0.001) // Warn user if maximum spacing is larger than 1 / 100 mm
-                {
-                    MessageBox.Show(string.Format("WARNING: The calculated y-axis values are not uniformly spaced. The maximum discrepancy is {0} cm.", space),
-                                    "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-                FillLinearlySpaced(calcData.Y);
-            }
-
-            // Z
-            space = FindSpacing(calcData.Z);
-            if (space > spacingTolerance)
-            {
-                if (space > 0.001) // Warn user if maximum spacing is larger than 1 / 100 mm
-                {
-                    MessageBox.Show(string.Format("WARNING: The calculated z-axis values are not uniformly spaced. The maximum discrepancy is {0} cm.", space),
-                                    "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-                FillLinearlySpaced(calcData.Z);
-            }
+            if (measurement.AxisType == 'Y')
+                idm = measData.Y;
+            else if (measurement.AxisType == 'Z')
+                idm = measData.Z;
 
             // *** Resample for gamma analysis ***
 

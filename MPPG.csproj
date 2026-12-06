@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Description>The MPPG is a profile comparison tool designed to be used during the commissioning and QA of external beam treatment planning systems</Description>
     <Authors>Ana Shaul and Slavko Snjegota</Authors>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

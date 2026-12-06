@@ -32,6 +32,7 @@ namespace MPPG
             if (data.Offset == null)
             {
                 // TODO: Ask user for offset
+                data.Offset = new Float3Struct();
             }
 
             ReadData(dcmSel, pixelStream, ref data);
@@ -60,7 +61,7 @@ namespace MPPG
             foreach (var planFileName in files)
             {
                 // Search for matching DICOM-RT PLAN file. Skip the main DCM file.
-                if (planFileName.Equals(filePath))
+                if (planFileName.Equals(filePath, StringComparison.CurrentCultureIgnoreCase))
                     continue;
 
                 var planFile = DICOMObject.Read(planFileName);
@@ -99,6 +100,14 @@ namespace MPPG
                         // If it does, you have a pair.
                         foreach (var structFileName in files)
                         {
+                            // Skip the main DCM file.
+                            if (structFileName.Equals(filePath, StringComparison.CurrentCultureIgnoreCase))
+                                continue;
+
+                            // Also skip the DICOM-RT PLAN file.
+                            if (structFileName.Equals(planFileName, StringComparison.CurrentCultureIgnoreCase))
+                                continue;
+
                             var structFile = DICOMObject.Read(structFileName);
                             var structFileSel = structFile.GetSelector();
 
@@ -173,7 +182,7 @@ namespace MPPG
                 calcData.Y[i] = (float)(imagePositionPatient[1] + pixelSpacing[0] * i) / 10 - offset.Y;
 
             var data = dcmSel.GridFrameOffsetVector.Data_;
-            calcData.Z = new float[deps]; // Valu of deps must match number of elements in data
+            calcData.Z = new float[deps]; // Value of deps must match number of elements in data
             for (int i = 0; i < data.Count; i++)
                 calcData.Z[i] = (float)(imagePositionPatient[2] + data[i]) / 10 - offset.Z;
 

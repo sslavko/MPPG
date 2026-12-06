@@ -1,11 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Drawing;
-using System.Linq;
-using System.Reflection;
-using System.Threading.Tasks;
-using System.Windows.Forms;
+﻿using System.Reflection;
 
 namespace MPPG
 {
@@ -37,7 +30,10 @@ namespace MPPG
                         return titleAttribute.Title;
                     }
                 }
-                return System.IO.Path.GetFileNameWithoutExtension(Assembly.GetExecutingAssembly().CodeBase);
+                // Use Assembly.Location instead of CodeBase to avoid SYSLIB0012.
+                // Path.GetFileNameWithoutExtension returns non-null if input is non-null.
+                // Assembly.Location returns string.Empty if location is unknown, so no null reference.
+                return Path.GetFileNameWithoutExtension(Assembly.GetExecutingAssembly().Location);
             }
         }
 
@@ -45,7 +41,7 @@ namespace MPPG
         {
             get
             {
-                return Assembly.GetExecutingAssembly().GetName().Version.ToString();
+                return Assembly.GetExecutingAssembly().GetName().Version.ToString(2);
             }
         }
 

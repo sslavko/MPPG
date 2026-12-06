@@ -1,4 +1,7 @@
-﻿namespace MPPG
+﻿using System.Diagnostics;
+using static MPPG.ArrayUtils;
+
+namespace MPPG
 {
     internal class AscReader
     {
@@ -41,6 +44,24 @@
             public List<SingleMeasurement> Data;
         }
 
+        private static void CheckDuplicates(float[] idm, float[] val)
+        {
+            // Check if any points of the measured data are at the same location. Get rid of any measured
+            // points that are at repeat locations, this will crash interpolation
+            for (int i = 1; i < idm.Length; i++)
+            {
+                // Use tolarance check as this is comparison of floating point values
+                if (idm[i] - idm[i - 1] < 0.0001)
+                {
+                    Debug.WriteLine("*** Duplicate found ***");
+                    // TODO: Remove duplicated measurement
+                    /*not_rep_pts = [true; (idm(1:end - 1) - idm(2:end)) ~= 0]; % not repeated points
+                    idm = idm(not_rep_pts); // remove repeats in the sample positions
+                    md = md(not_rep_pts);   // remove repeats in measured data*/
+                }
+            }
+        }
+
         public static Measurements? Read(string filePath) 
         {  
             if (!File.Exists(filePath)) 
@@ -63,7 +84,7 @@
 
                 line = reader.ReadLine();
 
-                // Second line is beam data scanner system
+                // Second line is beam data scanner system id
                 if (line == null || !line.StartsWith(":SYS"))
                     return null;
 
@@ -172,17 +193,20 @@
                         line = reader.ReadLine();
                     }
 
+                    // Detect scanning axis
                     if (maxX - minX > .1)
                     {
                         measurement.AxisType = 'X';
                         if (measurement.BeamData.X[0] > measurement.BeamData.X[^1])
                         {
-                            measurement.BeamData.X.Reverse().ToArray().CopyTo(measurement.BeamData.X, 0);
-                            measurement.BeamData.V.Reverse().ToArray().CopyTo(measurement.BeamData.V, 0);
+                            Array.Reverse(measurement.BeamData.X);
+                            Array.Reverse(measurement.BeamData.V);
                         }
+                        CheckDuplicates(measurement.BeamData.X, measurement.BeamData.V);
                     }
                     if (maxY - minY > .1)
                     {
+                        // If AxisType is already set ('X') and we also have running Y then this is diagonal ('D') measurement
                         if (measurement.AxisType == '\0')
                             measurement.AxisType = 'Y';
                         else
@@ -190,21 +214,48 @@
 
                         if (measurement.BeamData.Y[0] > measurement.BeamData.Y[^1])
                         {
-                            measurement.BeamData.Y.Reverse().ToArray().CopyTo(measurement.BeamData.Y, 0);
-                            measurement.BeamData.V.Reverse().ToArray().CopyTo(measurement.BeamData.V, 0);
+                            Array.Reverse(measurement.BeamData.Y);
+                            Array.Reverse(measurement.BeamData.V);
                         }
+                        CheckDuplicates(measurement.BeamData.Y, measurement.BeamData.V);
                     }
                     if (maxZ - minZ > .1)
                     {
                         measurement.AxisType = 'Z';
                         if (measurement.BeamData.Z[0] > measurement.BeamData.Z[^1])
                         {
-                            measurement.BeamData.Z.Reverse().ToArray().CopyTo(measurement.BeamData.Z, 0);
-                            measurement.BeamData.V.Reverse().ToArray().CopyTo(measurement.BeamData.V, 0);
+                            Array.Reverse(measurement.BeamData.Z);
+                            Array.Reverse(measurement.BeamData.V);
                         }
+                        CheckDuplicates(measurement.BeamData.Z, measurement.BeamData.V);
                     }
+
                     if (measurement.AxisType == 'X' || measurement.AxisType == 'Y')
                         measurement.Depth = minZ;
+
+                    // Some scanning system export profiles that have meandering position values along axes that are
+                    // supposed to be fixed. This block of code pre-emptively addresses the problem by:
+                    // (1) Identifies if the scan is moving along this axis. If the start and end location differ by more than 1 mm
+                    // it is "moving". If they differ by less that 1 mm, then this axis is assumed to be stationary.
+                    // (2) If the axis is stationary, all of the values in the vector are set to the mode of that vector.
+                    switch (measurement.AxisType)
+                    {
+                        case 'X':
+                            FillArray(measurement.BeamData.Y, FindArrayMode(measurement.BeamData.Y));
+                            FillArray(measurement.BeamData.Z, FindArrayMode(measurement.BeamData.Z));
+                            break;
+                        case 'Y':
+                            FillArray(measurement.BeamData.X, FindArrayMode(measurement.BeamData.X));
+                            FillArray(measurement.BeamData.Z, FindArrayMode(measurement.BeamData.Z));
+                            break;
+                        case 'Z':
+                            FillArray(measurement.BeamData.X, FindArrayMode(measurement.BeamData.X));
+                            FillArray(measurement.BeamData.Y, FindArrayMode(measurement.BeamData.Y));
+                            break;
+                        case 'D':
+                            FillArray(measurement.BeamData.Z, FindArrayMode(measurement.BeamData.Z));
+                            break;
+                    }
 
                     ret.Data.Add(measurement);
                 }
