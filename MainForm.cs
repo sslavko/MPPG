@@ -85,6 +85,14 @@ namespace MPPG
                     if (dcm != null)
                     {
                         CheckSpacing(dcm.Value);
+
+                        if (dcm.Value.Offset == null)
+                        {
+                            // TODO: Ask user for offset
+                            var temp = dcm.Value;
+                            temp.Offset = new Float3Struct();
+                            dcm = temp;
+                        }
                         var offset = dcm.Value.Offset.Value;
                         txtDCMOffset.Text = string.Format("x: {0:F3}, y: {1:F3}, z: {2:F3}", offset.X, offset.Y, offset.Z);
                         txtDCMStatus.Text = "Ready";
@@ -282,7 +290,7 @@ namespace MPPG
             var measurements = asc.Value;
 
             for (int i = 0; i < measurements.NumberOfMeasurements; i++)
-                CheckData(measurements.Data[0], i + 1);
+                CheckDataBoundaries(measurements.Data[0], i + 1);
 
             PlotData plotData = PrepareData(measurements.Data[0]);
             VerifyData(ref plotData);
@@ -303,7 +311,7 @@ namespace MPPG
             internal float[] distMinGamma;
             internal float[] doseMinGamma;
             internal float cdRef;
-            internal float? normLoc; // Normalization location if provided, or null if Dmax is used
+            internal Float3Struct? normLoc; // Normalization location if provided, or null if Dmax is used
             internal string plotTitle;
             internal string horAxisText;
             internal float threshold;
@@ -326,12 +334,12 @@ namespace MPPG
             panel.Controls.Add(relDosePlot, 0, 0);
             relDosePlot.Plot.ShowLegend(Alignment.UpperRight);
             var graph = relDosePlot.Plot.Add.Scatter(plotData.positions, plotData.measuredValues);
-            graph.Label = "Measured";
+            graph.LegendText = "Measured";
             graph.Color = ScottPlot.Colors.Blue;
             graph.MarkerStyle = MarkerStyle.None;
 
             graph = relDosePlot.Plot.Add.Scatter(plotData.positions, plotData.calculatedValues);
-            graph.Label = "TPS";
+            graph.LegendText = "TPS";
             graph.Color = ScottPlot.Colors.Red;
             if (drawDashedGraphs)
                 graph.LineStyle.Pattern = LinePattern.Dashed;
@@ -343,7 +351,7 @@ namespace MPPG
                 threshold[i] = plotData.threshold;
 
             graph = relDosePlot.Plot.Add.Scatter(plotData.positions, threshold);
-            graph.Label = "Threshold";
+            graph.LegendText = "Threshold";
             graph.Color = ScottPlot.Colors.Magenta;
             graph.LineStyle.Pattern = LinePattern.Dotted;
             graph.MarkerStyle = MarkerStyle.None;
@@ -373,7 +381,7 @@ namespace MPPG
             panel.Controls.Add(gamaPlot, 0, 1);
 
             graph = gamaPlot.Plot.Add.Scatter(plotData.positions, plotData.gamma);
-            graph.Label = "Threshold";
+            graph.LegendText = "Threshold";
             graph.Color = ScottPlot.Colors.Blue;
             graph.MarkerStyle = MarkerStyle.None;
 
@@ -404,12 +412,12 @@ namespace MPPG
             auPlot.Plot.ShowLegend(Alignment.UpperRight);
 
             graph = auPlot.Plot.Add.Scatter(plotData.positions, plotData.distMinGamma);
-            graph.Label = "distMinGam";
+            graph.LegendText = "distMinGam";
             graph.Color = ScottPlot.Colors.Blue;
             graph.MarkerStyle = MarkerStyle.None;
 
             graph = auPlot.Plot.Add.Scatter(plotData.positions, plotData.doseMinGamma);
-            graph.Label = "doseMinGam";
+            graph.LegendText = "doseMinGam";
             if (drawDashedGraphs)
                 graph.LineStyle.Pattern = LinePattern.Dashed;
 
@@ -428,8 +436,10 @@ namespace MPPG
          * Evaluate the calculated dose grid to determine if the measure profile fits inside
          * Check if calculated dose grid is larger than measured for all boundaries
          */
-        private void CheckData(AscReader.SingleMeasurement measurement, int measurementNumber)
+        private void CheckDataBoundaries(AscReader.SingleMeasurement measurement, int measurementNumber)
         {
+            // WARNING: Not tested, we need data for this use case!
+
             var measData = measurement.BeamData;
             var calData = dcm.Value;
 
@@ -443,7 +453,6 @@ namespace MPPG
             // If the measured dose extends outside calculated dose for any dimension, warn the user
             if (minx || maxx || miny || maxy || minz || maxz)
             {
-                // WARNING: Not tested, we need data for this use case!
                 var str = string.Format("Measurement number {0}{1}", measurementNumber, Environment.NewLine);
                 str += "Calculated dose grid does not fully encompass measured dose profile:";
 
@@ -456,7 +465,7 @@ namespace MPPG
                         Environment.NewLine, measData.X[0], calData.X[0]);
 
                     var ind = 0;
-                    while (measData.X[ind] < calData.X[0])
+                    while (measData.X[ind] < calData.X[0] && ind < measData.X.Length)
                         ind++;
                     minIndex[0] = ind;
                 }
@@ -467,8 +476,8 @@ namespace MPPG
                         Environment.NewLine, measData.X[^1], calData.X[^1]);
 
                     var ind = measData.X.Length - 1;
-                    while (measData.X[ind] > calData.X[^1])
-                        ind++;
+                    while (measData.X[ind] > calData.X[^1] && ind > 0)
+                        ind--;
                     maxIndex[0] = ind;
                 }
 
@@ -478,7 +487,7 @@ namespace MPPG
                         Environment.NewLine, measData.Z[0], calData.Y[0]);
 
                     var ind = 0;
-                    while (measData.Z[ind] < calData.Y[0])
+                    while (measData.Z[ind] < calData.Y[0] && ind < measData.Z.Length)
                         ind++;
                     minIndex[2] = ind;
                 }
@@ -489,8 +498,8 @@ namespace MPPG
                         Environment.NewLine, measData.Z[^1], calData.Y[^1]);
 
                     var ind = measData.Z.Length - 1;
-                    while (measData.Z[ind] > calData.Y[^1])
-                        ind++;
+                    while (measData.Z[ind] > calData.Y[^1] && ind > 0)
+                        ind--;
                     maxIndex[2] = ind;
                 }
 
@@ -500,7 +509,7 @@ namespace MPPG
                         Environment.NewLine, measData.Y[0], calData.Z[0]);
 
                     var ind = 0;
-                    while (measData.Y[ind] < calData.Z[0])
+                    while (measData.Y[ind] < calData.Z[0] && ind < measData.Y.Length)
                         ind++;
                     minIndex[1] = ind;
                 }
@@ -511,13 +520,13 @@ namespace MPPG
                         Environment.NewLine, measData.Y[^1], calData.Z[^1]);
 
                     var ind = measData.Y.Length - 1;
-                    while (measData.Y[ind] > calData.Z[^1])
-                        ind++;
+                    while (measData.Y[ind] > calData.Z[^1] && ind > 0)
+                        ind--;
                     maxIndex[1] = ind;
                 }
 
                 // Shrink measured dose parameters
-                if (minx || miny || maxz)
+                if (minx || miny || minz)
                 {
                     var rem = minIndex.Max();
                     measData.X = measData.X.Skip(rem).ToArray();
@@ -540,6 +549,106 @@ namespace MPPG
             }
         }
 
+        private static float InterpolateTrilinear(DcmReader.CalculatedData data, double x, double y, double z)
+        {
+            if (data.X is null || data.Y is null || data.Z is null || data.V is null)
+                throw new ArgumentException("The calculated dose grid is incomplete.", nameof(data));
+
+            if (data.V.GetLength(0) != data.X.Length ||
+                data.V.GetLength(1) != data.Y.Length ||
+                data.V.GetLength(2) != data.Z.Length)
+                throw new ArgumentException("Dose-grid dimensions must match the coordinate-axis lengths.", nameof(data));
+
+            var (x0, x1, tx) = FindBracket(data.X, x, nameof(x));
+            var (y0, y1, ty) = FindBracket(data.Y, y, nameof(y));
+            var (z0, z1, tz) = FindBracket(data.Z, z, nameof(z));
+
+            var dose = data.V;
+
+            var c00 = Lerp(dose[x0, y0, z0], dose[x1, y0, z0], tx);
+            var c10 = Lerp(dose[x0, y1, z0], dose[x1, y1, z0], tx);
+            var c01 = Lerp(dose[x0, y0, z1], dose[x1, y0, z1], tx);
+            var c11 = Lerp(dose[x0, y1, z1], dose[x1, y1, z1], tx);
+
+            var c0 = Lerp(c00, c10, ty);
+            var c1 = Lerp(c01, c11, ty);
+
+            return (float)Lerp(c0, c1, tz);
+
+            static double Lerp(double a, double b, double t)
+            {
+                return a + (b - a) * t;
+            }
+
+            static (int Lower, int Upper, double Weight) FindBracket(float[] axis, double value, string axisName)
+            {
+                if (axis.Length < 2)
+                {
+                    throw new ArgumentException(
+                        $"The {axisName} axis must contain at least two coordinates.",
+                        axisName);
+                }
+
+                if (!double.IsFinite(value))
+                {
+                    throw new ArgumentOutOfRangeException(
+                        axisName,
+                        value,
+                        "The interpolation coordinate must be finite.");
+                }
+
+                for (int i = 0; i < axis.Length; i++)
+                {
+                    if (!float.IsFinite(axis[i]))
+                    {
+                        throw new ArgumentException(
+                            $"The {axisName} axis contains a non-finite coordinate.",
+                            axisName);
+                    }
+                }
+
+                var ascending = axis[1] > axis[0];
+                if (axis[1] == axis[0])
+                {
+                    throw new ArgumentException(
+                        $"The {axisName} axis must be strictly monotonic.",
+                        axisName);
+                }
+
+                for (int i = 1; i < axis.Length; i++)
+                {
+                    if (ascending ? axis[i] <= axis[i - 1] : axis[i] >= axis[i - 1])
+                    {
+                        throw new ArgumentException(
+                            $"The {axisName} axis must be strictly monotonic.",
+                            axisName);
+                    }
+                }
+
+                var min = Math.Min(axis[0], axis[^1]);
+                var max = Math.Max(axis[0], axis[^1]);
+
+                if (value < min || value > max)
+                    throw new ArgumentOutOfRangeException(axisName, value, $"The coordinate is outside the {axisName} axis bounds [{min}, {max}].");
+
+                var low = 0;
+                var high = axis.Length - 1;
+
+                while (high - low > 1)
+                {
+                    var middle = low + (high - low) / 2;
+
+                    if (ascending ? value < axis[middle] : value > axis[middle])
+                        high = middle;
+                    else
+                        low = middle;
+                }
+
+                var weight = (value - axis[low]) / (axis[high] - axis[low]);
+                return (low, high, weight);
+            }
+        }
+
         /* Prepare data for drawing on graphs
          */
         private PlotData PrepareData(AscReader.SingleMeasurement measurement)
@@ -548,7 +657,7 @@ namespace MPPG
             var calcData = dcm.Value;
 
             // Find the moving axis
-            // TODO: Diagonal type 'D' is not handled here!!! We still take X!
+            // Note that for diagonal type 'D' we still take X!
             var idm = measData.X;
             if (measurement.AxisType == 'Y')
                 idm = measData.Y;
@@ -557,7 +666,7 @@ namespace MPPG
 
             // *** Resample for gamma analysis ***
 
-            // Resample indep with the same range but a finer spacing
+            // Resample independent data with the same range but a finer spacing
             var SAMP_PER_CM = 200; // samples per cm
             var idmRange = Math.Abs(idm[^1] - idm[0]);
             var numberOfPoints = Math.Min(2500, (int)Math.Floor(SAMP_PER_CM * idmRange)); // number of samples needed, max 2500
@@ -569,20 +678,21 @@ namespace MPPG
             plotData.positions[0] = idm[0];   // Insert first value
             plotData.positions[^1] = idm[^1]; // Insert last value
 
-            // This will fill array of positions with linearly spaced values between first and last values
+            // Fill the array of positions with linearly spaced values between first and last values
             FillLinearlySpaced(plotData.positions);
 
-            // Interpolation functions require arrays of doubles
-            var measuredPositions = idm.Select(n => (double)n);
-            var measuredValues = measData.V.Select(n => (double)n);
+            // Interpolator initialization requires arrays of doubles, not floats
+            var measuredPositions = idm.Select(n => Math.Round((double)n, 4)).ToArray();
+            var measuredValues = measData.V.Select(n => Math.Round((double)n, 4)).ToArray();
 
             // Create interpolator with measured positions and values (real measured data)
-            var interpolatorM = MathNet.Numerics.Interpolation.CubicSpline.InterpolatePchip(
+            var interpolatorM = MathNet.Numerics.Interpolation.CubicSpline.InterpolatePchipSorted(
                 measuredPositions,
                 measuredValues);
 
-            // Find interpolated measured values for each new position
+            // Find interpolated measured values for each of new positions
             plotData.measuredValues = new float[numberOfPoints];
+            plotData.calculatedValues = new float[numberOfPoints];
             for (var i = 0; i < numberOfPoints; i++)
                 plotData.measuredValues[i] = (float)interpolatorM.Interpolate(plotData.positions[i]);
 
@@ -597,75 +707,88 @@ namespace MPPG
                     yIndex = FindNearestIndex(calcData.Y, measurement.BeamData.Z[0]);
                     zIndex = FindNearestIndex(calcData.Z, measurement.BeamData.Y[0]);
 
-                    // Extract values along calculated X axis
-                    calculatedValues = new double[calcData.X.Length];
-                    for (int i = 0; i < calcData.X.Length; i++)
-                        calculatedValues[i] = calcData.V[i, yIndex, zIndex];
-
-                    calculatedPositions = calcData.X.Select(n => (double)n).ToArray();
+                    for (int i = 0; i < numberOfPoints; i++)
+                        plotData.calculatedValues[i] = InterpolateTrilinear(calcData, plotData.positions[i], calcData.Y[yIndex], calcData.Z[zIndex]);
                     break;
                 case 'Z':
                     xIndex = FindNearestIndex(calcData.X, measurement.BeamData.X[0]);
                     zIndex = FindNearestIndex(calcData.Z, measurement.BeamData.Y[0]);
 
-                    // Extract values along calculated Y axis
-                    calculatedValues = new double[calcData.Y.Length];
-                    for (int i = 0; i < calculatedValues.Length; i++)
-                        calculatedValues[i] = calcData.V[xIndex, i, zIndex];
-
-                    calculatedPositions = calcData.Y.Select(n => (double)n).ToArray();
+                    for (int i = 0; i < numberOfPoints; i++)
+                        plotData.calculatedValues[i] = InterpolateTrilinear(calcData, calcData.X[xIndex], plotData.positions[i], calcData.Z[zIndex]);
                     break;
                 case 'Y':
                     xIndex = FindNearestIndex(calcData.X, measurement.BeamData.X[0]);
                     yIndex = FindNearestIndex(calcData.Y, measurement.BeamData.Z[0]);
 
-                    // Extract values along calculated Z axis
-                    calculatedValues = new double[calcData.Z.Length];
-                    for (int i = 0; i < calculatedValues.Length; i++)
-                        calculatedValues[i] = calcData.V[xIndex, yIndex, i];
-
-                    calculatedPositions = calcData.Z.Select(n => (double)n).ToArray();
+                    for (int i = 0; i < numberOfPoints; i++)
+                        plotData.calculatedValues[i] = InterpolateTrilinear(calcData, calcData.X[xIndex], calcData.Y[yIndex], plotData.positions[i]);
                     break;
                 case 'D':
-                    // Assumption is that measured diagonal data is always in XY plane, Z position is fixed
-                    yIndex = FindNearestIndex(calcData.Y, measurement.BeamData.Z[0]);
-
-                    // Extract values along diagonal
-                    var startX = FindNearestIndex(calcData.X, measurement.BeamData.X[0]);
-                    var endX = FindNearestIndex(calcData.X, measurement.BeamData.X[^1]);
-                    var startZ = FindNearestIndex(calcData.Z, measurement.BeamData.Y[0]);
-                    var endZ = FindNearestIndex(calcData.Z, measurement.BeamData.Y[^1]);
-
-                    calculatedPositions = new double[endX - startX + 1];
-                    for (int i = 0; i < calculatedPositions.Length; i++)
-                        calculatedPositions[i] = calcData.X[startX + i];
-
-                    calculatedValues = new double[calculatedPositions.Length];
-                    for (int i = 0; i < calculatedValues.Length; i++)
                     {
-                        xIndex = startX + i;
-                        zIndex = startZ + i;
-                        calculatedValues[i] = calcData.V[xIndex, yIndex, zIndex];
+                        var beamData = measurement.BeamData;
+
+                        var xStart = beamData.X[0];
+                        var xEnd = beamData.X[^1];
+
+                        // BeamData.Z maps to calculated Y; BeamData.Y maps to calculated Z.
+                        var calcYStart = beamData.Z[0];
+                        var calcYEnd = beamData.Z[^1];
+                        var calcZStart = beamData.Y[0];
+                        var calcZEnd = beamData.Y[^1];
+
+                        for (int i = 0; i < numberOfPoints; i++)
+                        {
+                            var t = (plotData.positions[i] - xStart) / (xEnd - xStart);
+
+                            var calcY = calcYStart + t * (calcYEnd - calcYStart);
+                            var calcZ = calcZStart + t * (calcZEnd - calcZStart);
+
+                            plotData.calculatedValues[i] = InterpolateTrilinear(calcData, plotData.positions[i], calcY, calcZ);
+                        }
+
+                        break;
                     }
-                    break;
+                    /*case 'D':
+                        // Assumption is that measured diagonal data is always in XY plane, Z position is fixed
+                        yIndex = FindNearestIndex(calcData.Y, measurement.BeamData.Z[0]);
+
+                        // Extract values along diagonal
+                        var startX = FindNearestIndex(calcData.X, measurement.BeamData.X[0]);
+                        var endX = FindNearestIndex(calcData.X, measurement.BeamData.X[^1]);
+                        var startZ = FindNearestIndex(calcData.Z, measurement.BeamData.Y[0]);
+                        var endZ = FindNearestIndex(calcData.Z, measurement.BeamData.Y[^1]);
+
+                        calculatedPositions = new double[endX - startX + 1];
+                        for (int i = 0; i < calculatedPositions.Length; i++)
+                            calculatedPositions[i] = calcData.X[startX + i];
+
+                        calculatedValues = new double[calculatedPositions.Length];
+                        for (int i = 0; i < calculatedValues.Length; i++)
+                        {
+                            xIndex = startX + i;
+                            zIndex = startZ + i;
+                            calculatedValues[i] = calcData.V[xIndex, yIndex, zIndex];
+                        }
+                        break;*/
             }
 
             // Create interpolator with calculated positions and values (real calculated data)
-            var interpolatorC = MathNet.Numerics.Interpolation.CubicSpline.InterpolateNatural(
+            /* var interpolatorC = MathNet.Numerics.Interpolation.CubicSpline.InterpolateNatural(
                 calculatedPositions,
                 calculatedValues);
 
             // Find interpolated calculated values for each new position
             plotData.calculatedValues = new float[numberOfPoints];
             for (var i = 0; i < numberOfPoints; i++)
-                plotData.calculatedValues[i] = (float)interpolatorC.Interpolate(plotData.positions[i]);
+                plotData.calculatedValues[i] = (float)interpolatorC.Interpolate(plotData.positions[i]);*/
 
             // *** Normalization ***
 
             // Measured data are always normalized with maximum value
-            var maxVal = plotData.measuredValues.Max();
+            var maxMeasuredVal = plotData.measuredValues.Max();
             for (int i = 0; i < plotData.measuredValues.Length; i++)
-                plotData.measuredValues[i] /= maxVal;
+                plotData.measuredValues[i] /= maxMeasuredVal;
 
             // Apply normalization to calculated values, use user preferences to determine normalization location
             var settings = new Properties.Settings();
@@ -678,7 +801,7 @@ namespace MPPG
                     // Normalization based on crossline normalization preferences:
                     if (settings.NormInCrossMan)
                     {
-                        plotData.normLoc = settings.crossX;
+                        plotData.normLoc = new Float3Struct(settings.crossX, measurement.BeamData.Z[0], measurement.BeamData.Y[0]);
                         normText = string.Format("Profiles normalized at X = {0:F2} cm", plotData.normLoc);
                     }
 
@@ -692,7 +815,7 @@ namespace MPPG
                     // Normalization based on inline normalization preferences:
                     if (settings.NormInCrossMan)
                     {
-                        plotData.normLoc = settings.inlineZ;
+                        plotData.normLoc = new Float3Struct(measurement.BeamData.X[0], measurement.BeamData.Z[0], settings.inlineZ);
                         normText = string.Format("Profiles normalized at Z = {0:F2} cm", plotData.normLoc);
                     }
 
@@ -706,7 +829,7 @@ namespace MPPG
                     // Normalization based on PDD normalization preferences:
                     if (settings.normDepthMan)
                     {
-                        plotData.normLoc = settings.depthY;
+                        plotData.normLoc = new Float3Struct(measurement.BeamData.X[0], settings.depthY, measurement.BeamData.Y[0]);
                         normText = string.Format("Profiles normalized at Y = {0:F2} cm", plotData.normLoc);
                     }
 
@@ -716,11 +839,12 @@ namespace MPPG
                         measurement.BeamData.Y[0]);
                     break;
                 case 'D':
-                    // This is the case when axis type is diagonal. We will still use X axis
+                    // This is the case when axis type is diagonal. We will still use X axis (crossline) setting
                     // Normalization based on crossline normalization preferences:
                     if (settings.NormInCrossMan)
                     {
-                        plotData.normLoc = settings.crossX;
+                        // TODO: Check this location - may not be correct for diagonal profiles, but we will use it for now
+                        plotData.normLoc = new Float3Struct(settings.crossX, measurement.BeamData.Z[0], measurement.BeamData.Y[0]);
                         normText = string.Format("Profiles normalized at X = {0:F2} cm", plotData.normLoc);
                     }
                     plotData.horAxisText = "Crossline Position (X) [cm]";
@@ -737,18 +861,14 @@ namespace MPPG
             if (plotData.normLoc.HasValue)
             {
                 // Normalization position is specified by user
-                plotData.cdRef = (float)interpolatorC.Interpolate(plotData.normLoc.Value);
+                plotData.cdRef = (float)InterpolateTrilinear(calcData, plotData.normLoc.Value.X, plotData.normLoc.Value.Y, plotData.normLoc.Value.Z);
 
-                // QUESTION: Can we use interpolatorM instead of creating new one for large set of already interpolated data?
-                var interpolatorMNorm = MathNet.Numerics.Interpolation.LinearSpline.Interpolate(
-                    plotData.positions.Select(n => (double)n),
-                    plotData.measuredValues.Select(n => (double)n));
+                var m = 1;// (float)interpolatorM.Interpolate(plotData.normLoc.Value) / maxMeasuredVal; // Normalize measured value at normalization location
 
-                // QUESTION: Why do we multiply with measured value? Is it to make sure we don't go over value of 1?
-                var m = (float)interpolatorMNorm.Interpolate(plotData.normLoc.Value);
-                var q = plotData.cdRef * m;
+                // Normalize calculated values at normalization location - match measured value at normalization location
+                var q = m / plotData.cdRef;
                 for (int i = 0; i < plotData.calculatedValues.Length; i++)
-                    plotData.calculatedValues[i] /= q;
+                    plotData.calculatedValues[i] *= q;
             }
             else
             {
@@ -783,68 +903,72 @@ namespace MPPG
         private static void VerifyData(ref PlotData plotData)
         {
             var settings = new Properties.Settings();
-
             var useLocalAnalysis = settings.doseAnalysisLocal;
 
             // Distance threshold
-            var distThr = settings.dta;
+            var distThr = (double)settings.dta;
             var distThrSquared = distThr * distThr;
 
             // Dose threshold
-            var doseThr = settings.doseDiff / 100; // Convert from percent to decimal
+            var doseThr = (double)settings.doseDiff / 100.0; // Convert from percent to decimal
             var doseThrSquared = doseThr * doseThr;
 
             var len = plotData.positions.Length;
 
-            // Array to hold minimum squared gamma values
-            var gammaSquaredMinColumn = new float[len];
-            for (int i = 0; i < len; i++)
-                gammaSquaredMinColumn[i] = float.PositiveInfinity;
-
+            plotData.gamma = new float[len];
             plotData.distMinGamma = new float[len];
             plotData.doseMinGamma = new float[len];
 
-            for (int col = 0; col < len; col++)
+            // One gamma value per calculated sample, searching all measured samples.
+            for (int calcIndex = 0; calcIndex < len; calcIndex++)
             {
-                var minDistErr = 0f;
-                var minDoseErr = 0f;
-                for (int row = 0; row < len; row++)
+                var minGammaSquared = double.PositiveInfinity;
+                var minDistErr = 0.0;
+                var minDoseErr = 0.0;
+
+                for (int measuredIndex = 0; measuredIndex < len; measuredIndex++)
                 {
-                    // Compute distance error (in mm)
-                    var d = (plotData.positions[col] - plotData.positions[row]) * 10; // convert to mm
-                    var distErr = d * d / distThrSquared;
+                    var distanceMm =
+                        ((double)plotData.positions[measuredIndex] - plotData.positions[calcIndex]) * 10.0;
+                    var distErr = distanceMm * distanceMm / distThrSquared;
 
-                    // Compute dose error
-                    d = plotData.measuredValues[col] - plotData.calculatedValues[row];
+                    var doseDifference =
+                        (double)plotData.measuredValues[measuredIndex] -
+                        plotData.calculatedValues[calcIndex];
+
                     if (useLocalAnalysis)
-                        d /= plotData.measuredValues[col];
+                        doseDifference /= plotData.measuredValues[measuredIndex];
 
-                    var doseErr = d * d / doseThrSquared;
-
+                    var doseErr = doseDifference * doseDifference / doseThrSquared;
                     var gammaSquared = distErr + doseErr;
-                    if (gammaSquared < gammaSquaredMinColumn[col])
+
+                    if (gammaSquared < minGammaSquared)
                     {
-                        gammaSquaredMinColumn[col] = gammaSquared;
+                        minGammaSquared = gammaSquared;
                         minDistErr = distErr;
                         minDoseErr = doseErr;
                     }
                 }
-                plotData.distMinGamma[col] = (float)Math.Sqrt(minDistErr);
-                plotData.doseMinGamma[col] = (float)Math.Sqrt(minDoseErr);
+
+                plotData.gamma[calcIndex] = (float)Math.Sqrt(minGammaSquared);
+                plotData.distMinGamma[calcIndex] = (float)Math.Sqrt(minDistErr);
+                plotData.doseMinGamma[calcIndex] = (float)Math.Sqrt(minDoseErr);
             }
 
             var aboveTh = 0;
             var aboveThPass = 0;
+
             for (int i = 0; i < len; i++)
             {
-                plotData.gamma[i] = (float)Math.Sqrt(gammaSquaredMinColumn[i]);
-                if (plotData.measuredValues[i] > plotData.threshold && plotData.calculatedValues[i] > 0)
+                if (plotData.measuredValues[i] >= plotData.threshold &&
+                    plotData.calculatedValues[i] > 0)
                 {
                     aboveTh++;
                     if (plotData.gamma[i] <= 1)
                         aboveThPass++;
                 }
             }
+
             plotData.passRate = (float)aboveThPass / aboveTh * 100;
         }
 
@@ -855,79 +979,82 @@ namespace MPPG
                 FileName = Path.GetFileNameWithoutExtension(txtDCMFile.Text),
                 Filter = "PDF file (*.pdf)|*.pdf"
             };
-            if (dlg.ShowDialog() == DialogResult.OK)
+            if (dlg.ShowDialog() != DialogResult.OK)
+                return;
+
+            Cursor = Cursors.WaitCursor;
+            var doc = new Document();
+            var bmpWidth = (int)(16 / 2.54 * 300);  // 16cm at 300dpi
+            var bmpHeight = (int)(10 / 2.54 * 300); // 10cm at 300dpi
+
+            var measurements = asc.Value;
+            var tempFiles = new List<string>();
+
+            // Prepare off-screen panel for drawing
+            var panel = new TableLayoutPanel
             {
-                Cursor = Cursors.WaitCursor;
-                var doc = new Document();
-                var bmpWidth = (int)(16 / 2.54 * 300);  // 16cm at 300dpi
-                var bmpHeight = (int)(10 / 2.54 * 300); // 10cm at 300dpi
+                Width = bmpWidth,
+                Height = bmpHeight,
+                RowCount = 3
+            };
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33333F));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33333F));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33333F));
 
-                var measurements = asc.Value;
-                var tempFiles = new List<string>();
+            // Insert first page in PDF with detailed information about this calculation
+            var section = doc.AddSection();
+            var settings = new Properties.Settings();
 
-                // Prepare off-screen panel for drawing
-                var panel = new TableLayoutPanel
-                {
-                    Width = bmpWidth,
-                    Height = bmpHeight,
-                    RowCount = 3
-                };
-                panel.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33333F));
-                panel.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33333F));
-                panel.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33333F));
+            var table = section.AddTable();
+            table.Borders.Color = MigraDoc.DocumentObjectModel.Colors.Black;
 
-                // Insert first page in PDF with detailed information about this calculation
-                var section = doc.AddSection();
-                var settings = new Properties.Settings();
+            table.AddColumn("7cm");
+            table.AddColumn("10cm");
 
-                var table = section.AddTable();
-                table.Borders.Color = MigraDoc.DocumentObjectModel.Colors.Black;
+            var row = table.AddRow();
+            row.Cells[0].AddParagraph("Measurement file");
+            row.Cells[1].AddParagraph(txtASCFile.Text);
 
-                table.AddColumn("7cm");
-                table.AddColumn("10cm");
+            row = table.AddRow();
+            row.Cells[0].AddParagraph("DICOM-RT DOSE file");
+            row.Cells[1].AddParagraph(txtDCMFile.Text);
 
-                var row = table.AddRow();
-                row.Cells[0].AddParagraph("Measurement file");
-                row.Cells[1].AddParagraph(txtASCFile.Text);
+            row = table.AddRow();
+            row.Cells[0].AddParagraph("DICOM offset");
+            row.Cells[1].AddParagraph(txtDCMOffset.Text);
 
-                row = table.AddRow();
-                row.Cells[0].AddParagraph("DICOM-RT DOSE file");
-                row.Cells[1].AddParagraph(txtDCMFile.Text);
+            row = table.AddRow();
+            row.Cells[0].AddParagraph("Normalize depth dose profile to");
+            if (settings.normDepthMan)
+                row.Cells[1].AddParagraph(settings.depthY + "cm");
+            else
+                row.Cells[1].AddParagraph("Dmax");
 
-                row = table.AddRow();
-                row.Cells[0].AddParagraph("DICOM offset");
-                row.Cells[1].AddParagraph(txtDCMOffset.Text);
+            row = table.AddRow();
+            row.Cells[0].AddParagraph(string.Format("Normalize Crossline and Inline profiles to"));
+            if (settings.NormInCrossMan)
+                row.Cells[1].AddParagraph(string.Format("Crossline (X) {0}cm, Inline (Z) {1}cm", settings.crossX, settings.inlineZ));
+            else
+                row.Cells[1].AddParagraph("Dmax");
 
-                row = table.AddRow();
-                row.Cells[0].AddParagraph("Normalize depth dose profile to");
-                if (settings.normDepthMan)
-                    row.Cells[1].AddParagraph(settings.depthY + "cm");
-                else
-                    row.Cells[1].AddParagraph("Dmax");
+            row = table.AddRow();
+            row.Cells[0].AddParagraph("Dose difference");
+            row.Cells[1].AddParagraph(settings.doseDiff.ToString() + "%");
 
-                row = table.AddRow();
-                row.Cells[0].AddParagraph(string.Format("Normalize Inline and Crossline profiles to"));
-                if (settings.NormInCrossMan)
-                    row.Cells[1].AddParagraph(string.Format("Crossline (X) {0}cm, Inline (Z) {1}cm", settings.crossX, settings.inlineZ));
-                else
-                    row.Cells[1].AddParagraph("Dmax");
+            row = table.AddRow();
+            row.Cells[0].AddParagraph("DTA");
+            row.Cells[1].AddParagraph(settings.dta.ToString() + "mm");
 
-                row = table.AddRow();
-                row.Cells[0].AddParagraph("Dose difference");
-                row.Cells[1].AddParagraph(settings.doseDiff.ToString() + "%");
+            row = table.AddRow();
+            row.Cells[0].AddParagraph("Threshold");
+            row.Cells[1].AddParagraph(settings.useThreshold ? settings.threshold.ToString() : "-");
 
-                row = table.AddRow();
-                row.Cells[0].AddParagraph("DTA");
-                row.Cells[1].AddParagraph(settings.dta.ToString() + "mm");
+            row = table.AddRow();
+            row.Cells[0].AddParagraph("Dose analysis");
+            row.Cells[1].AddParagraph(settings.doseAnalysisLocal ? "Local" : "Global");
 
-                row = table.AddRow();
-                row.Cells[0].AddParagraph("Threshold");
-                row.Cells[1].AddParagraph(settings.useThreshold ? settings.threshold.ToString() : "-");
-
-                row = table.AddRow();
-                row.Cells[0].AddParagraph("Dose analysis");
-                row.Cells[1].AddParagraph(settings.doseAnalysisLocal ? "Local" : "Global");
-
+            try
+            {
                 for (int i = 0; i < measurements.NumberOfMeasurements; i++)
                 {
                     PlotData plotData = PrepareData(measurements.Data[i]);
@@ -946,7 +1073,10 @@ namespace MPPG
                     bmp.SetResolution(300, 300);
                     panel.DrawToBitmap(bmp, new Rectangle(0, 0, bmpWidth, bmpHeight));
                     panel.Controls.Clear();
-                    var bmpFile = Path.GetTempFileName() + ".png";
+                    var bmpFile = Path.Combine(
+                        Path.GetTempPath(),
+                        Path.ChangeExtension(Path.GetRandomFileName(), ".png")
+                    );
                     bmp.Save(bmpFile, System.Drawing.Imaging.ImageFormat.Png);
                     section.AddImage(bmpFile);
                     tempFiles.Add(bmpFile);
@@ -955,7 +1085,13 @@ namespace MPPG
                 pdfRenderer.Document = doc;
                 pdfRenderer.RenderDocument();
                 pdfRenderer.PdfDocument.Save(dlg.FileName);
-
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
                 // Delete temporary image files
                 foreach (var tempFile in tempFiles)
                     File.Delete(tempFile);

@@ -169,6 +169,9 @@ namespace MPPG
 
                         if (line.StartsWith('='))
                         {
+                            // To match DICOM coordinate system, we take the y coordinates of the ASC file and use them as x coordinates. 
+                            // We take the negated x coordinates of the ASC file and put them in y coordinates. Z values are the same.
+                            // Convert all to cm by dividing by 10. The ASC file has values in mm.
                             var lineParts = line.Split('\t', StringSplitOptions.TrimEntries);
                             var x = float.Parse(lineParts[2]) / 10;  // cm
                             var y = -float.Parse(lineParts[1]) / 10; // cm

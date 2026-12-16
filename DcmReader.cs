@@ -14,7 +14,7 @@ namespace MPPG
              * Offset value represents the offset from the dicom origin to the users chosen 
              * isocenter in the plane for the given beam, or other way around
              */
-            public Float3Struct? Offset { get; internal set; }
+            public Float3Struct? Offset { get; set; }
             public float[] X { get; internal set; }
             public float[] Y { get; internal set; }
             public float[] Z { get; internal set; }
@@ -28,12 +28,6 @@ namespace MPPG
                 Manufacturer = dcmSel.Manufacturer.Data,
                 Offset = FindOffset(dcmSel, filePath)
             };
-
-            if (data.Offset == null)
-            {
-                // TODO: Ask user for offset
-                data.Offset = new Float3Struct();
-            }
 
             ReadData(dcmSel, pixelStream, ref data);
 
