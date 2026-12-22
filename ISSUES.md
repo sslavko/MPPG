@@ -1,5 +1,34 @@
 # Interpolation and Calculation Findings
 
+## Table of Contents
+
+- [Scope and Verification](#scope-and-verification)
+- [1. Incorrect Manual Normalization](#1-incorrect-manual-normalization)
+- [2. Nearest-Grid-Line Extraction Instead of Spatial Interpolation](#2-nearest-grid-line-extraction-instead-of-spatial-interpolation)
+- [3. Incorrect Diagonal Profile Handling](#3-incorrect-diagonal-profile-handling)
+- [4. Broken Out-of-Grid Validation and Trimming](#4-broken-out-of-grid-validation-and-trimming)
+- [5. Coordinate Replacement Does Not Resample Dose](#5-coordinate-replacement-does-not-resample-dose)
+- [6. Natural Cubic Splines Can Introduce Nonphysical Dose Values](#6-natural-cubic-splines-can-introduce-nonphysical-dose-values)
+- [7. Missing Numerical Guards and Input Validation](#7-missing-numerical-guards-and-input-validation)
+- [8. Fixed Plot Limits Hide Large Gamma Failures](#8-fixed-plot-limits-hide-large-gamma-failures)
+- [9. Gamma Display Does Not Identify Excluded Points](#9-gamma-display-does-not-identify-excluded-points)
+- [10. Ambiguous Gamma-Component Labels and Incorrect Gamma Series Label](#10-ambiguous-gamma-component-labels-and-incorrect-gamma-series-label)
+- [11. Independent Plot Navigation Can Break Horizontal Correspondence](#11-independent-plot-navigation-can-break-horizontal-correspondence)
+- [12. Overlay Placement and PDF Readability Require Visual Verification](#12-overlay-placement-and-pdf-readability-require-visual-verification)
+- [13. Removed Plot Controls and Temporary Bitmaps Are Not Disposed](#13-removed-plot-controls-and-temporary-bitmaps-are-not-disposed)
+- [14. Failed ASC Loading Can Retain Old Data Under a New Filename](#14-failed-asc-loading-can-retain-old-data-under-a-new-filename)
+- [15. Offset Discovery Skips the Structure-Set Fallback](#15-offset-discovery-skips-the-structure-set-fallback)
+- [16. DICOM Pixel Representation and Dose Units Are Not Validated](#16-dicom-pixel-representation-and-dose-units-are-not-validated)
+- [17. Incomplete ASC Measurements and Count Mismatches Are Accepted](#17-incomplete-asc-measurements-and-count-mismatches-are-accepted)
+- [18. ASC Parsing Is Fragile and Locale-Dependent](#18-asc-parsing-is-fragile-and-locale-dependent)
+- [19. Navigation Remains Active After a Failed Calculated-File Load](#19-navigation-remains-active-after-a-failed-calculated-file-load)
+- [20. Negative Normalization Positions Cannot Be Entered](#20-negative-normalization-positions-cannot-be-entered)
+- [21. ~~PDF Export Leaks Temporary Files and Lacks Failure Cleanup~~](#21-pdf-export-leaks-temporary-files-and-lacks-failure-cleanup)
+- [Additional Review Verification Scope](#additional-review-verification-scope)
+- [Plot Review Verification Scope](#plot-review-verification-scope)
+- [Reasonable Parts of the Current Approach](#reasonable-parts-of-the-current-approach)
+- [Recommended Remediation Order](#recommended-remediation-order)
+
 ## Scope and Verification
 
 This document records findings from a source review of profile preparation,
@@ -276,7 +305,13 @@ The calculation path does not adequately guard against:
 - Duplicate measured positions, which are logged but not resolved before spline
   construction.
 - Insufficient, nonfinite, or invalidly ordered interpolation samples.
+  Descending positions must be reversed together with their corresponding dose
+  values before interpolation; reversing coordinate and dose arrays separately
+  can break their associations.
 - Too few resampling positions: the sample-count formula has no minimum of two.
+  It also uses the interval count as the point count. Since both endpoints are
+  included, this makes the resulting spacing slightly coarser than the requested
+  samples per centimeter.
 - Zero or nonfinite measured maxima and calculated normalization doses.
 - Normalization positions outside the supported profile interval.
 - Zero dose-difference or DTA criteria, which can be selected in the UI.
@@ -287,7 +322,10 @@ The calculation path does not adequately guard against:
 
 Validate samples, interpolation domains, normalization denominators, and gamma
 criteria before calculation. Resolve duplicate positions using an explicit,
-documented policy or reject them with a clear error.
+documented policy or reject them with a clear error. For descending input,
+reverse complete position-dose pairs together. Calculate the resampling interval
+count from the target density, then add one point for the included endpoint and
+enforce a minimum of two points.
 
 Define how zero-dose points are treated in local gamma. When no points are
 eligible, report that the pass rate is unavailable rather than displaying a
@@ -295,7 +333,10 @@ numerical success result.
 
 ### Focused verification
 
-Test duplicate coordinates, zero-dose profiles, zero-valued criteria,
+Test ascending and descending scans, verifying that reversing the input order
+preserves position-dose associations. Check resampling spacing against the
+requested density, including short ranges and ranges affected by the point cap.
+Also test duplicate coordinates, zero-dose profiles, zero-valued criteria,
 normalization outside the profile, and thresholds that exclude every point.
 Invalid inputs should produce explicit errors or clearly unavailable results,
 not silent extrapolation, infinities, or misleading pass rates.
@@ -772,3 +813,35 @@ pipeline.
    Windows rendering and exported reports at supported sizes and DPI settings.
 10. Compare against analytical cases and independently validated reference
    datasets before relying on reported pass rates for clinical work.
+
+## Current Status Review
+
+Compared the findings above with the current source code. This is a static review; the application was not run, and no clinical validation was performed.
+
+| # | Finding | Status | Current source evidence |
+|---|---|---|---|
+| 1 | Incorrect manual normalization | Not fixed | `MainForm.cs` still divides calculated values by `cdRef * m` (lines 755–759). |
+| 2 | Nearest-grid-line extraction | Not fixed | Axis-aligned profiles still select nearest stationary grid indices (lines 604–635). |
+| 3 | Incorrect diagonal profile handling | Not fixed | Diagonal traversal increments X and Z indices together (lines 637–657). `AscReader.cs` also reverses individual coordinate arrays and dose separately (lines 199–229). |
+| 4 | Out-of-grid validation and trimming | Not fixed | `OnRun` checks `measurements.Data[0]` on each iteration (line 292). Trimming still has the documented boundary, index, and local-copy issues (lines 438–547). |
+| 5 | Coordinate replacement does not resample dose | Not fixed | `CheckSpacing` replaces coordinates with linearly spaced values without resampling `V` (lines 129–168). |
+| 6 | Natural cubic spline can introduce nonphysical values | Not fixed | Calculated data still uses `InterpolateNatural` (lines 662–664). |
+| 7 | Missing numerical guards and input validation | Not fixed | Several listed cases remain unguarded, including too-small resampling counts, invalid normalization values, zero gamma criteria, and no eligible pass-rate points (lines 569–572, 745–768, 797–856). |
+| 8 | Fixed plot limits hide large gamma failures | Not fixed | Gamma and component plots still use Y limits of `0` to `1.5`; no gamma = 1 reference line is present (lines 387–390, 426–429). |
+| 9 | Gamma display does not identify excluded points | Not fixed | All gamma values are plotted, while pass-rate eligibility is filtered separately (lines 382–385, 844–856). |
+| 10 | Ambiguous gamma-component labels | Not fixed | The gamma series is labeled `Threshold`; component labels remain `distMinGam`, `doseMinGam`, and `AU` (lines 382–384, 413–429). |
+| 11 | Independent plot navigation | Not fixed | The three plot controls are created independently, with no axis-synchronization logic in `Plot` (lines 328–432). |
+| 12 | Overlay placement and PDF readability | Unverified; source risk remains | Labels use fixed pixel positions, and PDF plots are captured into fixed-size bitmaps (lines 364–373, 394–403, 869–958). Visual verification requires running the Windows application. |
+| 13 | Plot controls and temporary bitmaps are not disposed | Not fixed | `ClearGraphs` and the export loop use `Controls.Clear()` without disposing controls; exported `Bitmap` instances are not disposed (lines 32–35, 955–965). |
+| 14 | Failed ASC loading can retain old data | Not fixed | `asc` is assigned directly from `AscReader.Read` without first clearing the old value or catching parsing exceptions (lines 183–225). |
+| 15 | Offset discovery skips the structure-set fallback | Not fixed | RTSTRUCT discovery remains in the `else` branch for a missing `DoseReferenceSequence` (`DcmReader.cs`, lines 74–145). |
+| 16 | DICOM pixel representation and dose units are not validated | Not fixed | Pixel data is decoded as two-byte unsigned samples, and units other than `CGY` are not rejected (`DcmReader.cs`, lines 186–201). |
+| 17 | Incomplete ASC measurements and count mismatches are accepted | Not fixed | The reader does not verify the number of rows read or require a valid end marker before adding a measurement (`AscReader.cs`, lines 143–165, 185–189, 259). |
+| 18 | ASC parsing is fragile and locale-dependent | Not fixed | Parsing slices `line[..4]` without checking line length and uses culture-dependent numeric parsing (`AscReader.cs`, lines 120–175). |
+| 19 | Navigation remains active after a failed calculated-file load | Not fixed | Loading a replacement clears `dcm` but does not reset page navigation; page handlers access `asc.Value` without checking that the data exists (`MainForm.cs`, lines 59–65, 237–275). |
+| 20 | Negative normalization positions cannot be entered | Not fixed | `crosslineX` and `inlineZ` do not set a negative `Minimum`, leaving `NumericUpDown`’s default minimum of zero (`Options.Designer.cs`, lines 178–215). |
+| 21 | PDF export leaks temporary files and lacks failure cleanup | Partially fixed | Export now uses a random `.png` path and `finally` cleanup, addressing the original extra-file leak (lines 960–984). A failure before `tempFiles.Add` can still leave a file behind, and a deletion failure can prevent cursor restoration. Bitmap disposal remains covered by finding 13. |
+
+### Summary
+
+Findings 1–20 still appear present in the current source. Finding 21’s original temporary-file leak appears addressed, but failure cleanup still has edge cases. These conclusions are based on source inspection and do not replace application-level testing.
