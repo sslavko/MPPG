@@ -749,39 +749,7 @@ namespace MPPG
 
                         break;
                     }
-                    /*case 'D':
-                        // Assumption is that measured diagonal data is always in XY plane, Z position is fixed
-                        yIndex = FindNearestIndex(calcData.Y, measurement.BeamData.Z[0]);
-
-                        // Extract values along diagonal
-                        var startX = FindNearestIndex(calcData.X, measurement.BeamData.X[0]);
-                        var endX = FindNearestIndex(calcData.X, measurement.BeamData.X[^1]);
-                        var startZ = FindNearestIndex(calcData.Z, measurement.BeamData.Y[0]);
-                        var endZ = FindNearestIndex(calcData.Z, measurement.BeamData.Y[^1]);
-
-                        calculatedPositions = new double[endX - startX + 1];
-                        for (int i = 0; i < calculatedPositions.Length; i++)
-                            calculatedPositions[i] = calcData.X[startX + i];
-
-                        calculatedValues = new double[calculatedPositions.Length];
-                        for (int i = 0; i < calculatedValues.Length; i++)
-                        {
-                            xIndex = startX + i;
-                            zIndex = startZ + i;
-                            calculatedValues[i] = calcData.V[xIndex, yIndex, zIndex];
-                        }
-                        break;*/
             }
-
-            // Create interpolator with calculated positions and values (real calculated data)
-            /* var interpolatorC = MathNet.Numerics.Interpolation.CubicSpline.InterpolateNatural(
-                calculatedPositions,
-                calculatedValues);
-
-            // Find interpolated calculated values for each new position
-            plotData.calculatedValues = new float[numberOfPoints];
-            for (var i = 0; i < numberOfPoints; i++)
-                plotData.calculatedValues[i] = (float)interpolatorC.Interpolate(plotData.positions[i]);*/
 
             // *** Normalization ***
 
@@ -802,7 +770,7 @@ namespace MPPG
                     if (settings.NormInCrossMan)
                     {
                         plotData.normLoc = new Float3Struct(settings.crossX, measurement.BeamData.Z[0], measurement.BeamData.Y[0]);
-                        normText = string.Format("Profiles normalized at X = {0:F2} cm", plotData.normLoc);
+                        normText = string.Format("Profiles normalized at X = {0:F2} cm", plotData.normLoc.Value.X);
                     }
 
                     plotData.horAxisText = "Crossline Position (X) [cm]";
@@ -816,7 +784,7 @@ namespace MPPG
                     if (settings.NormInCrossMan)
                     {
                         plotData.normLoc = new Float3Struct(measurement.BeamData.X[0], measurement.BeamData.Z[0], settings.inlineZ);
-                        normText = string.Format("Profiles normalized at Z = {0:F2} cm", plotData.normLoc);
+                        normText = string.Format("Profiles normalized at Z = {0:F2} cm", plotData.normLoc.Value.Z);
                     }
 
                     plotData.horAxisText = "Inline Position (Z) [cm]";
@@ -830,7 +798,7 @@ namespace MPPG
                     if (settings.normDepthMan)
                     {
                         plotData.normLoc = new Float3Struct(measurement.BeamData.X[0], settings.depthY, measurement.BeamData.Y[0]);
-                        normText = string.Format("Profiles normalized at Y = {0:F2} cm", plotData.normLoc);
+                        normText = string.Format("Profiles normalized at Y = {0:F2} cm", plotData.normLoc.Value.Y);
                     }
 
                     plotData.horAxisText = "Depth (Y) [cm]";
@@ -843,27 +811,40 @@ namespace MPPG
                     // Normalization based on crossline normalization preferences:
                     if (settings.NormInCrossMan)
                     {
-                        // TODO: Check this location - may not be correct for diagonal profiles, but we will use it for now
-                        plotData.normLoc = new Float3Struct(settings.crossX, measurement.BeamData.Z[0], measurement.BeamData.Y[0]);
-                        normText = string.Format("Profiles normalized at X = {0:F2} cm", plotData.normLoc);
+                        plotData.normLoc = new Float3Struct(settings.crossX, measurement.BeamData.Z[0], settings.inlineZ);
+                        normText = string.Format("Profiles normalized at X = {0:F2} cm; Z = {1:F2} cm", plotData.normLoc.Value.X, plotData.normLoc.Value.Z);
                     }
                     plotData.horAxisText = "Crossline Position (X) [cm]";
                     plotData.plotTitle = string.Format("Diagonal Profiles from ({0:F2}, {1:F2}, {2:F2}) to ({3:F2}, {4:F2}, {5:F2})",
-                        measurement.BeamData.X[0],
-                        measurement.BeamData.Z[0],
-                        measurement.BeamData.Y[0],
-                        measurement.BeamData.X[^1],
-                        measurement.BeamData.Z[^1],
-                        measurement.BeamData.Y[^1]);
+                        measurement.StartPos.X,
+                        measurement.StartPos.Z,
+                        measurement.StartPos.Y,
+                        measurement.EndPos.X,
+                        measurement.EndPos.Z,
+                        measurement.EndPos.Y);
                     break;
             }
 
             if (plotData.normLoc.HasValue)
             {
                 // Normalization position is specified by user
-                plotData.cdRef = (float)InterpolateTrilinear(calcData, plotData.normLoc.Value.X, plotData.normLoc.Value.Y, plotData.normLoc.Value.Z);
+                plotData.cdRef = InterpolateTrilinear(calcData, plotData.normLoc.Value.X, plotData.normLoc.Value.Y, plotData.normLoc.Value.Z);
 
-                var m = 1;// (float)interpolatorM.Interpolate(plotData.normLoc.Value) / maxMeasuredVal; // Normalize measured value at normalization location
+                var m = 1.0f;
+                // Normalize measured value at normalization location
+                switch (measurement.AxisType)
+                {
+                    case 'X':
+                    case 'D':
+                        m = (float)interpolatorM.Interpolate(plotData.normLoc.Value.X) / maxMeasuredVal;
+                        break;
+                    case 'Y':
+                        m = (float)interpolatorM.Interpolate(plotData.normLoc.Value.Z) / maxMeasuredVal;
+                        break;
+                    case 'Z':
+                        m = (float)interpolatorM.Interpolate(plotData.normLoc.Value.Y) / maxMeasuredVal;
+                        break;
+                }
 
                 // Normalize calculated values at normalization location - match measured value at normalization location
                 var q = m / plotData.cdRef;

@@ -151,16 +151,16 @@ namespace MPPG
                             case "%STS": // Start scan values in mm (X, Y, Z)
                                 lineParts = line.Split('\t', StringSplitOptions.TrimEntries);
                                 measurement.StartPos = new Float3Struct(
-                                    float.Parse(lineParts[1]),
-                                    float.Parse(lineParts[2]),
-                                    float.Parse(lineParts[3]));
+                                    float.Parse(lineParts[2]) / 10,
+                                    float.Parse(lineParts[1]) / -10,
+                                    float.Parse(lineParts[3]) / 10);
                                 break;
                             case "%EDS": // End scan values in mm (X, Y, Z)
                                 lineParts = line.Split('\t', StringSplitOptions.TrimEntries);
                                 measurement.EndPos = new Float3Struct(
-                                    float.Parse(lineParts[1]),
-                                    float.Parse(lineParts[2]),
-                                    float.Parse(lineParts[3]));
+                                    float.Parse(lineParts[2]) / 10,
+                                    float.Parse(lineParts[1]) / -10,
+                                    float.Parse(lineParts[3]) / 10);
                                 break;
                             case ":EOM":
                                 reading = false;
@@ -174,7 +174,7 @@ namespace MPPG
                             // Convert all to cm by dividing by 10. The ASC file has values in mm.
                             var lineParts = line.Split('\t', StringSplitOptions.TrimEntries);
                             var x = float.Parse(lineParts[2]) / 10;  // cm
-                            var y = -float.Parse(lineParts[1]) / 10; // cm
+                            var y = float.Parse(lineParts[1]) / -10; // cm
                             var z = float.Parse(lineParts[3]) / 10;  // cm
                             var v = float.Parse(lineParts[4]);
 
@@ -198,43 +198,18 @@ namespace MPPG
 
                     // Detect scanning axis
                     if (maxX - minX > .1)
-                    {
                         measurement.AxisType = 'X';
-                        if (measurement.BeamData.X[0] > measurement.BeamData.X[^1])
-                        {
-                            Array.Reverse(measurement.BeamData.X);
-                            Array.Reverse(measurement.BeamData.V);
-                        }
-                        CheckDuplicates(measurement.BeamData.X, measurement.BeamData.V);
-                    }
+
                     if (maxY - minY > .1)
                     {
                         // If AxisType is already set ('X') and we also have running Y then this is diagonal ('D') measurement
-                        if (measurement.AxisType == '\0')
-                            measurement.AxisType = 'Y';
-                        else
-                            measurement.AxisType = 'D';
-
-                        if (measurement.BeamData.Y[0] > measurement.BeamData.Y[^1])
-                        {
-                            Array.Reverse(measurement.BeamData.Y);
-                            Array.Reverse(measurement.BeamData.V);
-                        }
-                        CheckDuplicates(measurement.BeamData.Y, measurement.BeamData.V);
+                        measurement.AxisType = measurement.AxisType == '\0' ? 'Y' : 'D';
                     }
+
                     if (maxZ - minZ > .1)
-                    {
                         measurement.AxisType = 'Z';
-                        if (measurement.BeamData.Z[0] > measurement.BeamData.Z[^1])
-                        {
-                            Array.Reverse(measurement.BeamData.Z);
-                            Array.Reverse(measurement.BeamData.V);
-                        }
-                        CheckDuplicates(measurement.BeamData.Z, measurement.BeamData.V);
-                    }
 
-                    if (measurement.AxisType == 'X' || measurement.AxisType == 'Y')
-                        measurement.Depth = minZ;
+                    float[] independentPositions = [];
 
                     // Some scanning system export profiles that have meandering position values along axes that are
                     // supposed to be fixed. This block of code pre-emptively addresses the problem by:
@@ -244,21 +219,36 @@ namespace MPPG
                     switch (measurement.AxisType)
                     {
                         case 'X':
+                            independentPositions = measurement.BeamData.X;
                             FillArray(measurement.BeamData.Y, FindArrayMode(measurement.BeamData.Y));
                             FillArray(measurement.BeamData.Z, FindArrayMode(measurement.BeamData.Z));
                             break;
                         case 'Y':
+                            independentPositions = measurement.BeamData.Y;
                             FillArray(measurement.BeamData.X, FindArrayMode(measurement.BeamData.X));
                             FillArray(measurement.BeamData.Z, FindArrayMode(measurement.BeamData.Z));
                             break;
                         case 'Z':
+                            independentPositions = measurement.BeamData.Z;
                             FillArray(measurement.BeamData.X, FindArrayMode(measurement.BeamData.X));
                             FillArray(measurement.BeamData.Y, FindArrayMode(measurement.BeamData.Y));
                             break;
                         case 'D':
+                            independentPositions = measurement.BeamData.X;
                             FillArray(measurement.BeamData.Z, FindArrayMode(measurement.BeamData.Z));
                             break;
                     }
+
+                    if (independentPositions.Length > 1 && independentPositions[0] > independentPositions[^1])
+                    {
+                        // Revert arrays to make them ascending
+                        Array.Reverse(measurement.BeamData.X);
+                        Array.Reverse(measurement.BeamData.Y);
+                        Array.Reverse(measurement.BeamData.Z);
+                        Array.Reverse(measurement.BeamData.V);
+                    }
+
+                    CheckDuplicates(independentPositions, measurement.BeamData.V);
 
                     ret.Data.Add(measurement);
                 }
