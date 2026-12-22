@@ -17,10 +17,17 @@ namespace MPPG
         {
             InitializeComponent();
 
+            Shown += OnMainFormShown;
+        }
+
+        private async void OnMainFormShown(object? sender, EventArgs e)
+        {
+            Shown -= OnMainFormShown;
+
             var args = Environment.GetCommandLineArgs();
             if (args.Length == 3)
             {
-                OpenCalculatedFile(args[1]);
+                await OpenCalculatedFileAsync(args[1]);
                 OpenMeasuredFile(args[2]);
             }
         }
@@ -45,19 +52,18 @@ namespace MPPG
             btnRightPageNo.Enabled = false;
         }
 
-        private void OnOpenCalculatedFile(object sender, EventArgs e)
+        private async void OnOpenCalculatedFile(object sender, EventArgs e)
         {
             var dlg = new OpenFileDialog
             {
                 Filter = "Calculated DICOM Files (*.dcm)|*.dcm"
             };
+
             if (dlg.ShowDialog() == DialogResult.OK)
-            {
-                OpenCalculatedFile(dlg.FileName);
-            };
+                await OpenCalculatedFileAsync(dlg.FileName);
         }
 
-        private void OpenCalculatedFile(string filePath)
+        private async Task OpenCalculatedFileAsync(string filePath)
         {
             ClearGraphs();
             exportPDFToolStripMenuItem.Enabled = false;
@@ -74,40 +80,52 @@ namespace MPPG
                     return;
                 }
 
-                var dcmFile = DICOMObject.Read(filePath);
-                var dcmSel = dcmFile.GetSelector();
-
-                if (dcmSel.Modality?.Data == "RTDOSE")
+                var loadResult = await LoadingForm.RunAsync(this, () =>
                 {
+                    var dcmFile = DICOMObject.Read(filePath);
+                    var dcmSel = dcmFile.GetSelector();
+
+                    if (dcmSel.Modality?.Data != "RTDOSE")
+                        return (IsDose: false, Data: (DcmReader.CalculatedData?)null);
+
                     var pixelStream = dcmFile.GetPixelStream();
-                    dcm = DcmReader.Read(dcmSel, pixelStream, filePath);
+                    return (
+                        IsDose: true,
+                        Data: (DcmReader.CalculatedData?)DcmReader.Read(dcmSel, pixelStream, filePath));
+                });
 
-                    if (dcm != null)
-                    {
-                        CheckSpacing(dcm.Value);
-
-                        if (dcm.Value.Offset == null)
-                        {
-                            // TODO: Ask user for offset
-                            var temp = dcm.Value;
-                            temp.Offset = new Float3Struct();
-                            dcm = temp;
-                        }
-                        var offset = dcm.Value.Offset.Value;
-                        txtDCMOffset.Text = string.Format("x: {0:F3}, y: {1:F3}, z: {2:F3}", offset.X, offset.Y, offset.Z);
-                        txtDCMStatus.Text = "Ready";
-                    }
-                    else
-                    {
-                        txtDCMStatus.Text = "Failed to load DICOM file";
-                        txtDCMOffset.Text = "";
-                    }
-                }
-                else
+                if (!loadResult.IsDose)
                 {
                     txtDCMStatus.Text = "Not a DICOM-RT DOSE file";
                     txtDCMOffset.Text = "";
+                    return;
                 }
+
+                if (loadResult.Data is not DcmReader.CalculatedData loadedData)
+                {
+                    txtDCMStatus.Text = "Failed to load DICOM file";
+                    txtDCMOffset.Text = "";
+                    return;
+                }
+
+                dcm = loadedData;
+                CheckSpacing(loadedData);
+
+                if (dcm.Value.Offset == null)
+                {
+                    // TODO: Ask user for offset
+                    var temp = dcm.Value;
+                    temp.Offset = new Float3Struct();
+                    dcm = temp;
+                }
+
+                var offset = dcm.Value.Offset.Value;
+                txtDCMOffset.Text = string.Format(
+                    "x: {0:F3}, y: {1:F3}, z: {2:F3}",
+                    offset.X,
+                    offset.Y,
+                    offset.Z);
+                txtDCMStatus.Text = "Ready";
             }
             catch (Exception)
             {
