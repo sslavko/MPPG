@@ -113,18 +113,12 @@ namespace MPPG
 
                 if (dcm.Value.Offset == null)
                 {
-                    // TODO: Ask user for offset
                     var temp = dcm.Value;
                     temp.Offset = new Float3Struct();
                     dcm = temp;
                 }
 
-                var offset = dcm.Value.Offset.Value;
-                txtDCMOffset.Text = string.Format(
-                    "x: {0:F3}, y: {1:F3}, z: {2:F3}",
-                    offset.X,
-                    offset.Y,
-                    offset.Z);
+                UpdateOffset();
                 txtDCMStatus.Text = "Ready";
             }
             catch (Exception)
@@ -138,6 +132,16 @@ namespace MPPG
                 Cursor = Cursors.Default;
                 runToolStripMenuItem.Enabled = dcm != null && asc != null;
             }
+        }
+
+        private void UpdateOffset()
+        {
+            var offset = dcm.Value.Offset.Value;
+            txtDCMOffset.Text = string.Format(
+                "x: {0:F3}, y: {1:F3}, z: {2:F3}",
+                offset.X,
+                offset.Y,
+                offset.Z);
         }
 
         /*
@@ -238,7 +242,8 @@ namespace MPPG
                 txtASCStatus.Text = "Failed to load";
                 txtASCMeasurements.Text = "";
                 asc = null;
-            };
+            }
+            ;
 
             runToolStripMenuItem.Enabled = dcm != null && asc != null;
         }
@@ -248,6 +253,21 @@ namespace MPPG
             var opts = new Options();
             if (opts.ShowDialog(this) == DialogResult.OK)
             {
+                ClearPages();
+                ClearGraphs();
+            }
+        }
+
+        private void OnSetOffset(object sender, EventArgs e)
+        {
+            var offsetForm = new Offset(dcm.Value.Offset ?? new Float3Struct());
+            if (offsetForm.ShowDialog(this) == DialogResult.OK)
+            {
+                var temp = dcm.Value;
+                temp.Offset = offsetForm.OffsetValue;
+                dcm = temp;
+
+                UpdateOffset();
                 ClearPages();
                 ClearGraphs();
             }
@@ -399,7 +419,6 @@ namespace MPPG
             panel.Controls.Add(gamaPlot, 0, 1);
 
             graph = gamaPlot.Plot.Add.Scatter(plotData.positions, plotData.gamma);
-            graph.LegendText = "Threshold";
             graph.Color = ScottPlot.Colors.Blue;
             graph.MarkerStyle = MarkerStyle.None;
 
@@ -412,7 +431,7 @@ namespace MPPG
 
             var passRateLabel = new System.Windows.Forms.Label()
             {
-                Text = string.Format("Pass rate: {0:F1}%", plotData.passRate),
+                Text = "Pass rate: " + (float.IsNaN(plotData.passRate) ? "N/A" : string.Format("{0:F1}%", plotData.passRate)),
                 Location = new Point(55, 17),
                 BackColor = System.Drawing.Color.White,
                 AutoSize = true
@@ -968,7 +987,9 @@ namespace MPPG
                 }
             }
 
-            plotData.passRate = (float)aboveThPass / aboveTh * 100;
+            plotData.passRate = aboveTh == 0
+                ? float.NaN
+                : (float)aboveThPass / aboveTh * 100;
         }
 
         private void OnExportPDF(object sender, EventArgs e)

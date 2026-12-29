@@ -9,7 +9,14 @@
     <Description>The MPPG is a profile comparison tool designed to be used during the commissioning and QA of external beam treatment planning systems</Description>
     <Authors>Ana Shaul and Slavko Snjegota</Authors>
     <Version>1.2.0</Version>
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <ForceDesignerDpiUnaware>true</ForceDesignerDpiUnaware>
+    <ApplicationIcon>graph-app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="graph-app.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="EvilDICOM" Version="3.0.8998.340" />

@@ -202,21 +202,6 @@ namespace MPPG
                         calcData.V[x, y, z] = v * scale;
                     }
 
-            /* const int chunkSize = 262144;
-            var decoded = new float[Math.Min(chunkSize, calcData.V.Length)];
-            var pixelIndex = 0;
-            for (int voxelOffset = 0; voxelOffset < calcData.V.Length; voxelOffset += decoded.Length)
-            {
-                var count = Math.Min(decoded.Length, calcData.V.Length - voxelOffset);
-                for (int i = 0; i < count; i++)
-                {
-                    var v = (ushort)(buf[pixelIndex] | buf[pixelIndex + 1] << 8);
-                    decoded[i] = v * scale;
-                    pixelIndex += 2;
-                }
-                Buffer.BlockCopy(decoded, 0, calcData.V, voxelOffset * sizeof(float), count * sizeof(float));
-            }*/
-
             return true;
         }
     }
