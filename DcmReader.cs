@@ -11,7 +11,7 @@ namespace MPPG
             public string? Manufacturer { get; internal set; }
 
             /*
-             * Offset value represents the offset from the dicom origin to the users chosen 
+             * Offset value represents the offset from the DICOM origin to the users chosen 
              * isocenter in the plane for the given beam, or other way around
              */
             public Float3Struct? Offset { get; set; }

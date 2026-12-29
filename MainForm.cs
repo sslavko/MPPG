@@ -67,6 +67,7 @@ namespace MPPG
         {
             ClearGraphs();
             exportPDFToolStripMenuItem.Enabled = false;
+            setOffsetToolStripMenuItem.Enabled = false;
             Cursor = Cursors.WaitCursor;
             txtDCMFile.Text = Path.GetFileName(filePath);
             dcm = null;
@@ -131,6 +132,7 @@ namespace MPPG
             {
                 Cursor = Cursors.Default;
                 runToolStripMenuItem.Enabled = dcm != null && asc != null;
+                setOffsetToolStripMenuItem.Enabled = dcm != null;
             }
         }
 
@@ -260,17 +262,38 @@ namespace MPPG
 
         private void OnSetOffset(object sender, EventArgs e)
         {
-            var offsetForm = new Offset(dcm.Value.Offset ?? new Float3Struct());
-            if (offsetForm.ShowDialog(this) == DialogResult.OK)
-            {
-                var temp = dcm.Value;
-                temp.Offset = offsetForm.OffsetValue;
-                dcm = temp;
+            if (dcm == null)
+                return;
 
-                UpdateOffset();
-                ClearPages();
-                ClearGraphs();
-            }
+            var offsetForm = new Offset(dcm.Value.Offset ?? new Float3Struct());
+            if (offsetForm.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            var data = dcm.Value;
+
+            var oldOffset = data.Offset ?? new Float3Struct();
+            var newOffset = offsetForm.OffsetValue;
+
+            data.X = ShiftAxis(data.X, oldOffset.X - newOffset.X);
+            data.Y = ShiftAxis(data.Y, oldOffset.Y - newOffset.Y);
+            data.Z = ShiftAxis(data.Z, oldOffset.Z - newOffset.Z);
+            data.Offset = newOffset;
+
+            dcm = data;
+
+            UpdateOffset();
+            ClearPages();
+            ClearGraphs();
+        }
+
+        private static float[] ShiftAxis(float[] axis, float delta)
+        {
+            var shifted = new float[axis.Length];
+
+            for (int i = 0; i < axis.Length; i++)
+                shifted[i] = axis[i] + delta;
+
+            return shifted;
         }
 
         private void CheckPageButtons()

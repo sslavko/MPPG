@@ -36,6 +36,7 @@
             offsetX = new NumericUpDown();
             offsetY = new NumericUpDown();
             offsetZ = new NumericUpDown();
+            label4 = new Label();
             ((System.ComponentModel.ISupportInitialize)offsetX).BeginInit();
             ((System.ComponentModel.ISupportInitialize)offsetY).BeginInit();
             ((System.ComponentModel.ISupportInitialize)offsetZ).BeginInit();
@@ -44,7 +45,7 @@
             // btnOk
             // 
             btnOk.DialogResult = DialogResult.OK;
-            btnOk.Location = new Point(160, 100);
+            btnOk.Location = new Point(173, 105);
             btnOk.Name = "btnOk";
             btnOk.Size = new Size(75, 23);
             btnOk.TabIndex = 7;
@@ -55,7 +56,7 @@
             // btnCancel
             // 
             btnCancel.DialogResult = DialogResult.Cancel;
-            btnCancel.Location = new Point(241, 100);
+            btnCancel.Location = new Point(254, 105);
             btnCancel.Name = "btnCancel";
             btnCancel.Size = new Size(75, 23);
             btnCancel.TabIndex = 8;
@@ -65,7 +66,7 @@
             // label1
             // 
             label1.AutoSize = true;
-            label1.Location = new Point(34, 36);
+            label1.Location = new Point(12, 53);
             label1.Name = "label1";
             label1.Size = new Size(17, 15);
             label1.TabIndex = 1;
@@ -74,7 +75,7 @@
             // label2
             // 
             label2.AutoSize = true;
-            label2.Location = new Point(134, 36);
+            label2.Location = new Point(122, 53);
             label2.Name = "label2";
             label2.Size = new Size(17, 15);
             label2.TabIndex = 3;
@@ -83,7 +84,7 @@
             // label3
             // 
             label3.AutoSize = true;
-            label3.Location = new Point(231, 36);
+            label3.Location = new Point(231, 53);
             label3.Name = "label3";
             label3.Size = new Size(17, 15);
             label3.TabIndex = 5;
@@ -91,36 +92,45 @@
             // 
             // offsetX
             // 
-            offsetX.DecimalPlaces = 1;
+            offsetX.DecimalPlaces = 2;
             offsetX.Increment = new decimal(new int[] { 1, 0, 0, 65536 });
-            offsetX.Location = new Point(57, 34);
+            offsetX.Location = new Point(35, 51);
             offsetX.Minimum = new decimal(new int[] { 100, 0, 0, int.MinValue });
             offsetX.Name = "offsetX";
-            offsetX.Size = new Size(62, 23);
+            offsetX.Size = new Size(70, 23);
             offsetX.TabIndex = 2;
             offsetX.TextAlign = HorizontalAlignment.Right;
             // 
             // offsetY
             // 
-            offsetY.DecimalPlaces = 1;
+            offsetY.DecimalPlaces = 2;
             offsetY.Increment = new decimal(new int[] { 1, 0, 0, 65536 });
-            offsetY.Location = new Point(157, 34);
+            offsetY.Location = new Point(145, 51);
             offsetY.Minimum = new decimal(new int[] { 100, 0, 0, int.MinValue });
             offsetY.Name = "offsetY";
-            offsetY.Size = new Size(62, 23);
+            offsetY.Size = new Size(70, 23);
             offsetY.TabIndex = 4;
             offsetY.TextAlign = HorizontalAlignment.Right;
             // 
             // offsetZ
             // 
-            offsetZ.DecimalPlaces = 1;
+            offsetZ.DecimalPlaces = 2;
             offsetZ.Increment = new decimal(new int[] { 1, 0, 0, 65536 });
-            offsetZ.Location = new Point(254, 34);
+            offsetZ.Location = new Point(254, 51);
             offsetZ.Minimum = new decimal(new int[] { 100, 0, 0, int.MinValue });
             offsetZ.Name = "offsetZ";
-            offsetZ.Size = new Size(62, 23);
+            offsetZ.Size = new Size(70, 23);
             offsetZ.TabIndex = 6;
             offsetZ.TextAlign = HorizontalAlignment.Right;
+            // 
+            // label4
+            // 
+            label4.AutoSize = true;
+            label4.Location = new Point(12, 19);
+            label4.Name = "label4";
+            label4.Size = new Size(208, 15);
+            label4.TabIndex = 9;
+            label4.Text = "Enter the DICOM offset location in cm";
             // 
             // Offset
             // 
@@ -129,6 +139,7 @@
             AutoScaleMode = AutoScaleMode.Font;
             CancelButton = btnCancel;
             ClientSize = new Size(341, 140);
+            Controls.Add(label4);
             Controls.Add(offsetZ);
             Controls.Add(offsetY);
             Controls.Add(offsetX);
@@ -161,5 +172,6 @@
         private NumericUpDown offsetX;
         private NumericUpDown offsetY;
         private NumericUpDown offsetZ;
+        private Label label4;
     }
 }

@@ -2,7 +2,7 @@
   "profiles": {
     "MPPG": {
       "commandName": "Project",
-      "commandLineArgs": "\"C:\\_Work\\MPPG\\Data\\1mm dose grid\\6MV 1x1.dcm\"\r\n\"C:\\_Work\\MPPG\\Data\\Measurements\\6MV 1x1 processed.asc\""
+      "commandLineArgs": "\"C:\\_Work\\MPPG\\Data\\DCM\\Jan 17 beam model\\2.4 TPS\\6FFF_10x10_MinSSD.dcm\"\r\n\"C:\\_Work\\MPPG\\Data\\Measurements\\1\\6FFF\\6FFF_MPPG5b_2.4_10x10.asc\""
     }
   }
 }
